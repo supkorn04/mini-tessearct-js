@@ -18,6 +18,9 @@ const stage    = $('stage');
 const ctx      = stage.getContext('2d');
 const statusEl = $('status');
 const hintEl   = $('hint');
+const rotateBar      = $('rotateBar');
+const rotateLeftBtn  = $('rotateLeft');
+const rotateRightBtn = $('rotateRight');
 const codeEl   = $('code');
 const confEl   = $('conf');
 const debugEl  = $('debug');
@@ -59,11 +62,10 @@ fileEl.addEventListener('change', async () => {
 
   img = await createImageBitmap(file, { imageOrientation: 'from-image' });
 
-  scale = Math.min(1, 480 / img.width);
-  stage.width  = Math.round(img.width * scale);
-  stage.height = Math.round(img.height * scale);
+  layoutStage();
   stage.style.display = 'block';
   hintEl.hidden = false;
+  rotateBar.hidden = false;
 
   sel = null;
   draw();
@@ -72,8 +74,41 @@ fileEl.addEventListener('change', async () => {
   codeEl.value = '';
   confEl.textContent = '';
   debugEl.hidden = true;
-  statusEl.textContent = 'Select the code line.';
+  statusEl.textContent = 'Step 1: rotate until the text is upright. Step 2: drag a box around the code.';
 });
+
+// Size the canvas to fit the screen, based on the current photo
+function layoutStage() {
+  scale = Math.min(1, 480 / img.width);
+  stage.width  = Math.round(img.width * scale);
+  stage.height = Math.round(img.height * scale);
+}
+
+// Rotate the photo by 90 degrees (use 90 for right, -90 for left)
+function rotatePhoto(degrees) {
+  if (!img) return;
+
+  // A new canvas whose width and height are swapped (a sideways photo becomes upright)
+  const rotated = document.createElement('canvas');
+  rotated.width  = img.height;
+  rotated.height = img.width;
+  const g = rotated.getContext('2d');
+
+  // Move to the centre, turn, then draw the photo centred on that point
+  g.translate(rotated.width / 2, rotated.height / 2);
+  g.rotate((degrees * Math.PI) / 180);
+  g.drawImage(img, -img.width / 2, -img.height / 2);
+
+  // From now on, the rotated copy IS the photo (the crop and OCR use it too)
+  img = rotated;
+  sel = null;       // the old crop box no longer matches, so clear it
+  layoutStage();
+  draw();
+  debugEl.hidden = true;
+}
+
+rotateLeftBtn.addEventListener('click',  () => rotatePhoto(-90));
+rotateRightBtn.addEventListener('click', () => rotatePhoto(90));
 
 // Draw the photo, plus the green crop box if there is one
 function draw() {

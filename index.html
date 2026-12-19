@@ -21,9 +21,15 @@
 
   <p id="status">Loading OCR engine…</p>
 
+  <!-- Rotate buttons: shown after a photo is loaded -->
+  <div id="rotateBar" class="row" hidden>
+    <button id="rotateLeft" type="button">⟲ Rotate left</button>
+    <button id="rotateRight" type="button">⟳ Rotate right</button>
+  </div>
+
   <!-- The photo is drawn here so the user can drag a box on it -->
   <canvas id="stage"></canvas>
-  <p id="hint" hidden>Drag a box around the code line, then tap "Read code".</p>
+  <p id="hint" hidden>Rotate so the text is upright, drag a box around the code line, then tap "Read code".</p>
 
   <label>Result (you can correct it):
     <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false">
