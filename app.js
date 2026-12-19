@@ -4,11 +4,11 @@
 // =====================================================
 
 // ---------- Settings you can tune ----------
-const CODE_REGEX = /^[A-Z0-9]{4,30}$/; // letters + numbers only, 4 to 30 characters
+const CODE_REGEX = /^[A-Z0-9/]{4,30}$/; // letters, numbers and "/", 4 to 30 characters
 const MIN_CONF   = 60;                 // below this confidence, ask the user to check
 const MAX_WIDTH  = 1500;               // shrink big photos to this width (faster OCR)
 const MIN_HEIGHT = 48;                 // enlarge tiny crops to at least this height
-const ALLOWED    = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+const ALLOWED    = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/';
 
 // ---------- Grab the page elements we need ----------
 const $ = (id) => document.getElementById(id);
@@ -233,8 +233,8 @@ scanBtn.addEventListener('click', async () => {
     // The actual OCR call
     const { data } = await worker.recognize(canvas);
 
-    // Keep only letters and numbers, in capitals
-    const text = data.text.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    // Keep only letters, numbers and "/", in capitals
+    const text = data.text.replace(/[^A-Za-z0-9/]/g, '').toUpperCase();
     const conf = Math.round(data.confidence);
 
     codeEl.value = text;
