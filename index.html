@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ref Code Scanner (Tesseract.js)</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 480px; margin: 0 auto; padding: 16px; }
+  button, .btn { display: inline-block; padding: 12px 16px; border-radius: 8px; border: 1px solid #888;
+                 background: #f4f4f4; font-size: 16px; cursor: pointer; }
+  button:disabled { opacity: .5; }
+  #stage { width: 100%; touch-action: none; border: 1px solid #ccc; border-radius: 8px; display: none; }
+  #code { width: 100%; font-size: 22px; font-family: monospace; padding: 10px; box-sizing: border-box; letter-spacing: 1px; }
+  #status { color: #555; min-height: 1.4em; }
+  .row { margin: 12px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+  #debug { max-width: 100%; border: 1px dashed #bbb; display: none; }
+</style>
+</head>
+<body>
+<h2>Scan reference code</h2>
+
+<div class="row">
+  <!-- Opens the phone camera app; on desktop it is a file picker -->
+  <label class="btn">📷 Take / choose photo
+    <input id="file" type="file" accept="image/*" capture="environment" hidden>
+  </label>
+  <button id="scan" disabled>Read code</button>
+</div>
+
+<p id="status">Loading OCR engine…</p>
+<canvas id="stage"></canvas>
+<p id="hint" style="display:none">Drag a box around the code line, then tap "Read code".</p>
+
+<label>Result (you can correct it):
+  <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+</label>
+<p id="conf"></p>
+<img id="debug" alt="processed image sent to OCR">
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@7/dist/tesseract.min.js"></script>
+<script>
+// ---------- settings you can tune ----------
+const CODE_REGEX   = /^[A-Z0-9]{4,30}$/;   // letters + numbers only, one line
+const MIN_CONF     = 60;                   // below this, ask the user to retake
+const MAX_WIDTH    = 1500;                 // downscale limit for speed
+const MIN_HEIGHT   = 48;                   // upscale tiny crops a bit
+
+// ---------- elements ----------
+const $ = id => document.getElementById(id);
+const fileEl = $('file'), scanBtn = $('scan'), stage = $('stage'), ctx = stage.getContext('2d');
+const statusEl = $('status'), codeEl = $('code'), confEl = $('conf'), debugEl = $('debug');
+
+let worker = null;          // ONE worker, created early, reused for every scan
+let img = null;             // the loaded photo
+let scale = 1;              // display scale (canvas px per image px)
+let sel = null;             // selection box in image pixels {x,y,w,h}
+
+// ---------- 1. warm up the OCR worker as soon as the page opens ----------
+(async () => {
+  try {
+    worker = await Tesseract.createWorker('eng');
+    await worker.setParameters({
+      tessedit_pageseg_mode: '7',   // 7 = treat image as a single text line
+      tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
+    });
+    statusEl.textContent = 'Ready. Take or choose a photo.';
+  } catch (e) {
+    statusEl.textContent = 'Could not load OCR engine: ' + e.message;
+  }
+})();
+
+// ---------- 2. load the photo and draw it ----------
+fileEl.addEventListener('change', async () => {
+  const f = fileEl.files[0];
+  if (!f) return;
+  img = await createImageBitmap(f, { imageOrientation: 'from-image' });
+  scale = Math.min(1, 480 / img.width);
+  stage.width = Math.round(img.width * scale);
+  stage.height = Math.round(img.height * scale);
+  stage.style.display = 'block';
+  $('hint').style.display = 'block';
+  sel = null;
+  draw();
+  scanBtn.disabled = !worker;
+  codeEl.value = ''; confEl.textContent = ''; debugEl.style.display = 'none';
+  statusEl.textContent = 'Select the code line.';
+});
+
+function draw() {
+  ctx.drawImage(img, 0, 0, stage.width, stage.height);
+  if (sel) {
+    ctx.strokeStyle = '#00c853'; ctx.lineWidth = 3;
+    ctx.strokeRect(sel.x * scale, sel.y * scale, sel.w * scale, sel.h * scale);
+  }
+}
+
+// ---------- 3. drag to choose the crop box (works with finger or mouse) ----------
+let start = null;
+const pos = e => {
+  const r = stage.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * (stage.width / r.width) / scale,
+           y: (e.clientY - r.top) * (stage.height / r.height) / scale };
+};
+stage.addEventListener('pointerdown', e => { start = pos(e); stage.setPointerCapture(e.pointerId); });
+stage.addEventListener('pointermove', e => {
+  if (!start) return;
+  const p = pos(e);
+  sel = { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y),
+          w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) };
+  draw();
+});
+stage.addEventListener('pointerup', () => { start = null; });
+
+// ---------- 4. preprocess: crop, resize, grayscale, stretch contrast ----------
+function prepare() {
+  // if the user drew nothing, use the whole photo
+  const c = (sel && sel.w > 10 && sel.h > 10) ? sel : { x: 0, y: 0, w: img.width, h: img.height };
+
+  let s = Math.min(1, MAX_WIDTH / c.w);
+  if (c.h * s < MIN_HEIGHT) s = Math.min(MIN_HEIGHT / c.h, MAX_WIDTH / c.w);
+
+  const out = document.createElement('canvas');
+  out.width = Math.max(1, Math.round(c.w * s));
+  out.height = Math.max(1, Math.round(c.h * s));
+  const o = out.getContext('2d', { willReadFrequently: true });
+  o.drawImage(img, c.x, c.y, c.w, c.h, 0, 0, out.width, out.height);
+
+  const d = o.getImageData(0, 0, out.width, out.height);
+  const px = d.data, hist = new Uint32Array(256);
+  for (let i = 0; i < px.length; i += 4) {
+    const g = (0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]) | 0;
+    px[i] = px[i + 1] = px[i + 2] = g;
+    hist[g]++;
+  }
+  // contrast stretch between the 2nd and 98th percentile
+  const total = px.length / 4;
+  let lo = 0, hi = 255, acc = 0;
+  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= total * 0.02) { lo = v; break; } }
+  acc = 0;
+  for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= total * 0.02) { hi = v; break; } }
+  const range = Math.max(1, hi - lo);
+  for (let i = 0; i < px.length; i += 4) {
+    const v = Math.max(0, Math.min(255, ((px[i] - lo) * 255) / range));
+    px[i] = px[i + 1] = px[i + 2] = v;
+  }
+  o.putImageData(d, 0, 0);
+  return out;
+}
+
+// ---------- 5. run OCR once, then validate ----------
+scanBtn.addEventListener('click', async () => {
+  if (!img || !worker) return;
+  scanBtn.disabled = true;
+  statusEl.textContent = 'Reading…';
+  try {
+    const canvas = prepare();
+    debugEl.src = canvas.toDataURL('image/png');   // shows what OCR actually saw
+    debugEl.style.display = 'block';
+
+    const { data } = await worker.recognize(canvas);
+    const text = data.text.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    const conf = Math.round(data.confidence);
+
+    codeEl.value = text;
+    confEl.textContent = `Confidence: ${conf}%`;
+    if (CODE_REGEX.test(text) && conf >= MIN_CONF) {
+      statusEl.textContent = 'Looks good. Please check the code before using it.';
+    } else {
+      statusEl.textContent = 'Not sure about this one. Check it, adjust the box, or retake the photo.';
+    }
+  } catch (e) {
+    statusEl.textContent = 'OCR failed: ' + e.message;
+  } finally {
+    scanBtn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
