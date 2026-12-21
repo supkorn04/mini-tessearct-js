@@ -12,7 +12,8 @@ const ALLOWED    = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01234567
 
 // ---------- Grab the page elements we need ----------
 const $ = (id) => document.getElementById(id);
-const fileEl   = $('file');
+const fileEl       = $('file');
+const fileCameraEl = $('fileCamera');
 const scanBtn  = $('scan');
 const stage    = $('stage');
 const ctx      = stage.getContext('2d');
@@ -56,11 +57,16 @@ startOcr();
 // =====================================================
 // 2. Load the photo the user picked and draw it on the canvas
 // =====================================================
-fileEl.addEventListener('change', async () => {
-  const file = fileEl.files[0];
+// Both buttons (camera and gallery) use the same loader
+fileEl.addEventListener('change', () => loadPhoto(fileEl));
+fileCameraEl.addEventListener('change', () => loadPhoto(fileCameraEl));
+
+async function loadPhoto(inputEl) {
+  const file = inputEl.files[0];
   if (!file) return;
 
   img = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  inputEl.value = ''; // lets the user pick the same photo again later
 
   layoutStage();
   stage.style.display = 'block';
@@ -75,7 +81,7 @@ fileEl.addEventListener('change', async () => {
   confEl.textContent = '';
   debugEl.hidden = true;
   statusEl.textContent = 'Step 1: rotate until the text is upright. Step 2: drag a box around the code.';
-});
+}
 
 // Size the canvas to fit the screen, based on the current photo
 function layoutStage() {
