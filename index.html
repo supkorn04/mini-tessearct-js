@@ -45,9 +45,14 @@
   <!-- Shows exactly what the OCR engine received (useful for learning/debugging) -->
   <img id="debug" alt="processed image sent to OCR" hidden>
 
+  <!-- Details of the chosen photo (file info + EXIF), filled in by app.js -->
+  <div id="file-info" hidden></div>
+
   <!-- 1) The OCR library, loaded from a CDN. It must come BEFORE app.js -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@7/dist/tesseract.min.js"></script>
-  <!-- 2) Our own logic lives in app.js -->
+  <!-- 2) The EXIF library (reads camera, date, GPS...). Also before app.js -->
+  <script src="https://cdn.jsdelivr.net/npm/exifr/dist/full.umd.js"></script>
+  <!-- 3) Our own logic lives in app.js -->
   <script src="app.js"></script>
 </body>
 </html>

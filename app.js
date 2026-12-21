@@ -25,6 +25,7 @@ const rotateRightBtn = $('rotateRight');
 const codeEl   = $('code');
 const confEl   = $('conf');
 const debugEl  = $('debug');
+const info     = $('file-info');
 
 // ---------- Variables that change while the app runs ----------
 let worker = null; // the OCR engine. Created ONCE, reused for every scan
@@ -66,6 +67,7 @@ async function loadPhoto(inputEl) {
   if (!file) return;
 
   img = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  showFileDetails(file, img); // fill the details box under the photo
   inputEl.value = ''; // lets the user pick the same photo again later
 
   layoutStage();
@@ -81,6 +83,47 @@ async function loadPhoto(inputEl) {
   confEl.textContent = '';
   debugEl.hidden = true;
   statusEl.textContent = 'Step 1: rotate until the text is upright. Step 2: drag a box around the code.';
+}
+
+// Show file info and EXIF details of the chosen photo
+async function showFileDetails(file, bitmap) {
+  // File names come from the user, so make them safe before putting them in HTML
+  const safe = (t) => String(t).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+
+  let e = {};
+  let gps = 'N/A';
+  try {
+    if (typeof exifr !== 'undefined') {
+      const options = {
+        pick: ['Make', 'Model', 'DateTimeOriginal', 'Orientation', 'ExposureTime',
+               'ISO', 'FNumber', 'FocalLength', 'Flash', 'LensModel', 'Software'],
+        gps: true,
+      };
+      e = (await exifr.parse(file, options)) || {};
+      if (e.latitude != null && e.longitude != null) {
+        gps = e.latitude.toFixed(5) + ', ' + e.longitude.toFixed(5);
+      }
+    }
+  } catch (err) {
+    e = {}; // a photo with broken EXIF must not stop the scanner
+  }
+
+  info.innerHTML = `
+    <h3>File Details</h3>
+    <strong>File Name:</strong> ${safe(file.name)} <br>
+    <strong>File Type:</strong> ${safe(file.type)} <br>
+    <strong>File Size:</strong> ${(file.size / (1024 * 1024)).toFixed(2)} MB <br>
+    <strong>File Bitmap:</strong> ${bitmap.width} x ${bitmap.height} pixels <br>
+    <strong>Last Modified:</strong> ${new Date(file.lastModified).toLocaleDateString()} <br>
+    <strong>Camera:</strong> ${safe(e.Make ?? '?')} ${safe(e.Model ?? '')} <br>
+    <strong>Taken:</strong> ${e.DateTimeOriginal ? e.DateTimeOriginal.toLocaleString() : '?'} <br>
+    <strong>GPS Coordinates:</strong> ${gps} <br>
+    <strong>Flash:</strong> ${safe(e.Flash ?? '?')} <br>
+    <strong>Lens:</strong> ${safe(e.LensModel ?? '?')} <br>
+    <strong>ISO:</strong> ${e.ISO ?? '?'} <br>
+    <strong>Orientation:</strong> ${e.Orientation ?? '?'} <br>
+  `;
+  info.hidden = false;
 }
 
 // Size the canvas to fit the screen, based on the current photo
